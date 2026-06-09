@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DiaBuddy</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;900&family=JetBrains+Mono:wght@400&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #0D1117;
+  --card:      #161B22;
+  --line:      #21262D;
+  --teal:      #00B4A6;
+  --mint:      #4ECDC4;
+  --coral:     #FF6B6B;
+  --amber:     #F59E0B;
+  --purple:    #9F67F5;
+  --white:     #F0F6FC;
+  --dim:       #8B949E;
+  --ink:       #0D2520;
+  /* CGM zone colors */
+  --cgm-green:  #22C55E;
+  --cgm-yellow: #EAB308;
+  --cgm-red:    #EF4444;
+  --cgm-low:    #F97316;
+}
+
+html, body {
+  width: 100%; height: 100%;
+  background: var(--bg);
+  color: var(--white);
+  font-family: 'Inter', system-ui, sans-serif;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── SLIDE ENGINE ── */
+#deck { width: 100vw; height: 100vh; position: relative; }
+
+.slide {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  justify-content: center;
+  padding: 6vh 8vw;
+  opacity: 0;
+  transform: translateX(48px);
+  transition: opacity .32s ease, transform .32s ease;
+  pointer-events: none;
+}
+.slide.active  { opacity: 1; transform: none; pointer-events: auto; }
+.slide.exit    { opacity: 0; transform: translateX(-48px); transition: opacity .22s ease, transform .22s ease; }
+
+/* ── PROGRESS ── */
+#bar {
+  position: fixed; top: 0; left: 0; height: 2px;
+  background: var(--teal); transition: width .3s ease; z-index: 100;
+}
+
+/* ── NAV ── */
+#nav {
+  position: fixed; bottom: 3.5vh; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: .9rem;
+  background: rgba(22,27,34,.88);
+  border: 1px solid var(--line);
+  border-radius: 50px; padding: .45rem 1.1rem;
+  backdrop-filter: blur(10px); z-index: 50;
+}
+#nav button {
+  background: none; border: none; cursor: pointer;
+  color: var(--dim); font-size: 1rem; padding: .2rem .3rem;
+  transition: color .15s; line-height: 1;
+}
+#nav button:hover { color: var(--teal); }
+#nav button:disabled { opacity: .2; cursor: default; }
+#ctr {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: .7rem; color: var(--dim); min-width: 2.4rem; text-align: center;
+}
+.dots { display: flex; gap: .32rem; }
+.dot {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--line); cursor: pointer; transition: background .2s;
+}
+.dot.on { background: var(--teal); }
+
+/* ── FS ── */
+#fs {
+  position: fixed; top: 2vh; right: 2vw;
+  background: rgba(22,27,34,.6); border: 1px solid var(--line);
+  border-radius: 7px; padding: .35rem .55rem;
+  color: var(--dim); cursor: pointer; font-size: .8rem;
+  backdrop-filter: blur(6px); z-index: 50; transition: color .15s;
+}
+#fs:hover { color: var(--teal); }
+
+/* ══════════════════════════════
+   TYPOGRAPHY PRIMITIVES
+══════════════════════════════ */
+.eyebrow {
+  font-size: clamp(.65rem, 1vw, .78rem);
+  letter-spacing: .1em; text-transform: uppercase;
+  color: var(--teal); font-weight: 600;
+  margin-bottom: 1.2vh;
+}
+.h1 {
+  font-size: clamp(2.4rem, 5.5vw, 4.4rem);
+  font-weight: 900; line-height: 1.05; letter-spacing: -.03em;
+}
+.h2 {
+  font-size: clamp(1.6rem, 3vw, 2.4rem);
+  font-weight: 700; line-height: 1.15; letter-spacing: -.02em;
+}
+.body {
+  font-size: clamp(.78rem, 1.2vw, .95rem);
+  line-height: 1.65; color: var(--dim);
+}
+.mono {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: .72rem; color: var(--dim);
+}
+
+/* ══════════════════════════════
+   LAYOUT HELPERS
+══════════════════════════════ */
+.cols { display: flex; gap: 4vw; align-items: flex-start; }
+.cols > * { flex: 1; }
+.stack { display: flex; flex-direction: column; gap: 2.4vh; }
+.rule { width: 100%; height: 1px; background: var(--line); margin: 2vh 0; }
+.teal { color: var(--teal); }
+.coral { color: var(--coral); }
+.amber { color: var(--amber); }
+.mint  { color: var(--mint); }
+.dim   { color: var(--dim); }
+.cgm-green  { color: var(--cgm-green); }
+.cgm-yellow { color: var(--cgm-yellow); }
+.cgm-red    { color: var(--cgm-red); }
+
+/* ══════════════════════════════
+   SLIDE 1 – TITLE
+══════════════════════════════ */
+#s1 .glow {
+  position: absolute; top: -10vh; right: -5vw;
+  width: 50vw; height: 50vw; max-width: 520px; max-height: 520px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(0,180,166,.12) 0%, transparent 65%);
+  pointer-events: none;
+}
+#s1 .logo { margin-bottom: .2em; }
+#s1 .tag  { color: var(--white); margin-top: 1.4vh; }
+#s1 .badge {
+  display: inline-block; margin-top: 3.5vh;
+  border: 1px solid var(--line); border-radius: 50px;
+  padding: .35em 1.1em;
+}
+
+/* ══════════════════════════════
+   SLIDE 2 – DATA / GAP
+══════════════════════════════ */
+#s2 .gap-row {
+  display: flex; align-items: center; gap: 4vw;
+  margin: 3.5vh 0 2.5vh;
+}
+#s2 .gap-block { flex: 1; }
+#s2 .gap-num {
+  font-size: clamp(2.8rem, 5.5vw, 4.4rem);
+  font-weight: 900; line-height: 1; letter-spacing: -.02em;
+  margin-bottom: .25em;
+}
+#s2 .gap-lbl {
+  font-size: clamp(.7rem, 1.05vw, .85rem);
+  color: var(--dim); line-height: 1.5;
+}
+#s2 .gap-vs {
+  font-size: clamp(1rem, 2vw, 1.6rem);
+  font-weight: 300; color: var(--line);
+  flex-shrink: 0;
+}
+#s2 .gap-why {
+  font-size: clamp(.65rem, .95vw, .78rem);
+  color: var(--dim); text-transform: uppercase;
+  letter-spacing: .08em; margin-bottom: 1.2vh;
+}
+#s2 .gap-reason-row {
+  display: flex; gap: 3vw;
+  padding-top: 2vh; border-top: 1px solid var(--line);
+}
+#s2 .gap-reason { flex: 1; }
+#s2 .gap-r-pct {
+  font-size: clamp(1.1rem, 2vw, 1.6rem);
+  font-weight: 700; line-height: 1; margin-bottom: .3em;
+}
+#s2 .gap-r-lbl {
+  font-size: clamp(.62rem, .88vw, .73rem);
+  color: var(--dim); line-height: 1.4;
+}
+#s2 .gap-source {
+  margin-top: 2vh;
+  font-size: clamp(.6rem, .82vw, .68rem);
+  color: var(--line);
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* ══════════════════════════════
+   SLIDE 3 – HLASY
+══════════════════════════════ */
+#s3 .voices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3vh 4vw;
+  margin-top: 3vh;
+}
+#s3 .voice {}
+#s3 .v-quote {
+  font-size: clamp(.75rem, 1.15vw, .92rem);
+  font-style: italic; line-height: 1.6;
+  color: var(--white);
+  padding-left: 1.2vw;
+  border-left: 2px solid var(--teal);
+  margin-bottom: .7vh;
+}
+#s3 .v-who {
+  font-size: clamp(.62rem, .88vw, .73rem);
+  color: var(--dim);
+  padding-left: 1.2vw;
+}
+
+/* slide 3 – voices (see #s3 .voices above) */
+
+/* ══════════════════════════════
+   SLIDE 4 – ŘEŠENÍ
+══════════════════════════════ */
+#s4 .flow {
+  display: flex; align-items: center; gap: 0;
+  margin: 3vh 0 4vh;
+}
+#s4 .step {
+  display: flex; flex-direction: column; align-items: center;
+  gap: .6vh; flex: 1;
+}
+#s4 .step-icon { font-size: clamp(.9rem, 1.6vw, 1.2rem); }
+#s4 .step-label {
+  font-size: clamp(.58rem, .85vw, .7rem);
+  font-weight: 600; text-align: center; line-height: 1.3;
+}
+#s4 .arr {
+  color: var(--line); font-size: 1rem;
+  flex: 0 0 auto; padding: 0 .2vw;
+  padding-bottom: 1.5vh;
+}
+#s4 .principles {
+  display: flex; gap: 4vw;
+  padding-top: 2.5vh; border-top: 1px solid var(--line);
+}
+#s4 .prin { flex: 1; }
+#s4 .prin-title {
+  font-size: clamp(.7rem, 1.05vw, .86rem);
+  font-weight: 700; color: var(--teal); margin-bottom: .5vh;
+}
+#s4 .prin-body {
+  font-size: clamp(.63rem, .93vw, .76rem);
+  color: var(--dim); line-height: 1.55;
+}
+
+/* ══════════════════════════════
+   SLIDE 5 – PROTOTYP
+══════════════════════════════ */
+#s5 .two { display: flex; gap: 5vw; margin-top: 3vh; }
+#s5 .panel { flex: 1; }
+#s5 .panel-head {
+  font-size: clamp(.7rem, 1.05vw, .84rem);
+  font-weight: 600; color: var(--teal);
+  text-transform: uppercase; letter-spacing: .08em;
+  margin-bottom: 1.8vh;
+}
+#s5 .row {
+  display: flex; align-items: flex-start; gap: .9vw;
+  padding: 1.1vh 0; border-bottom: 1px solid var(--line);
+}
+#s5 .row:last-child { border-bottom: none; }
+#s5 .row-icon { font-size: 1rem; flex-shrink: 0; margin-top: .1em; }
+#s5 .row-name { font-size: clamp(.7rem, 1vw, .83rem); font-weight: 600; }
+#s5 .row-desc { font-size: clamp(.63rem, .9vw, .74rem); color: var(--dim); font-style: italic; }
+
+/* ══════════════════════════════
+   SLIDE 6 – TESTOVÁNÍ
+══════════════════════════════ */
+#s6 .testers { display: flex; gap: 4vw; margin: 2.5vh 0; }
+#s6 .tester  { flex: 1; }
+#s6 .t-name  { font-size: clamp(.7rem, 1.05vw, .86rem); font-weight: 700; margin-bottom: .6vh; }
+#s6 .t-body  { font-size: clamp(.65rem, .95vw, .78rem); color: var(--dim); line-height: 1.55; font-style: italic; }
+#s6 .divider { width: 1px; background: var(--line); flex: 0 0 1px; }
+#s6 .iters   { display: flex; gap: 3vw; margin-top: 3vh; padding-top: 2.5vh; border-top: 1px solid var(--line); }
+#s6 .iter    { flex: 1; }
+#s6 .i-title { font-size: clamp(.68rem, 1vw, .82rem); font-weight: 700; color: var(--mint); margin-bottom: .4vh; }
+#s6 .i-body  { font-size: clamp(.62rem, .9vw, .74rem); color: var(--dim); line-height: 1.5; font-style: italic; }
+#s6 .insight {
+  border-left: 2px solid var(--coral);
+  padding-left: 1.4vw;
+  font-size: clamp(.68rem, 1vw, .82rem);
+  color: var(--coral); font-style: italic; line-height: 1.5;
+}
+
+/* ══════════════════════════════
+   SLIDE 7 – CO JINAK
+══════════════════════════════ */
+#s7 .two { display: flex; gap: 5vw; margin-top: 3vh; }
+#s7 .col { flex: 1; }
+#s7 .col-head { font-size: clamp(.7rem, 1.05vw, .84rem); font-weight: 700; margin-bottom: 1.6vh; }
+#s7 .li {
+  display: flex; gap: .7vw; align-items: flex-start;
+  padding: .85vh 0; border-bottom: 1px solid var(--line);
+  font-size: clamp(.66rem, .98vw, .8rem); line-height: 1.5;
+}
+#s7 .li:last-child { border-bottom: none; }
+#s7 .arr { color: var(--teal); flex-shrink: 0; font-weight: 700; }
+#s7 .quote {
+  margin-top: 3.5vh;
+  text-align: center;
+  font-style: italic;
+  font-size: clamp(.78rem, 1.15vw, .92rem);
+  color: var(--dim);
+}
+#s7 .quote em { color: var(--teal); font-style: normal; }
+
+/* ══════════════════════════════
+   SLIDE 8 – CLOSING
+══════════════════════════════ */
+#s8 .glow {
+  position: absolute; top: -10vh; right: -5vw;
+  width: 50vw; height: 50vw; max-width: 520px; max-height: 520px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(0,180,166,.1) 0%, transparent 65%);
+  pointer-events: none;
+}
+#s8 .logo { margin-bottom: .15em; }
+#s8 .line1 { color: var(--white); }
+#s8 .line2 { color: var(--white); margin-bottom: 2.5vh; }
+#s8 .flow  { color: var(--dim); font-style: italic; margin-bottom: 4vh; }
+#s8 .badge {
+  display: inline-block;
+  border: 1px solid var(--line); border-radius: 50px;
+  padding: .35em 1.1em;
+}
+
+/* ══════════════════════════════
+   PITCH SLIDE
+══════════════════════════════ */
+#s_pitch .pitch-blocks {
+  display: flex; flex-direction: column; gap: 1.4vh;
+  max-width: 64ch;
+}
+#s_pitch .pitch-and {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: clamp(.65rem, .95vw, .78rem);
+  letter-spacing: .12em;
+  color: var(--teal);
+  font-weight: 600;
+}
+#s_pitch .pitch-text {
+  font-size: clamp(.8rem, 1.2vw, .96rem);
+  color: var(--dim);
+  line-height: 1.7;
+}
+#s_pitch .pitch-therefore {
+  color: var(--white);
+}
+
+
+/* ══════════════════════════════
+   GLOBAL GLYCEMIC CURVE
+══════════════════════════════ */
+#gcurve-wrap {
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  height: 22vh;
+  pointer-events: none;
+  z-index: 1;
+}
+#gcurve-wrap svg {
+  width: 100%; height: 100%;
+}
+
+/* CGM alert badge */
+#cgm-alert {
+  position: fixed;
+  top: 2vh; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: .6rem;
+  padding: .45rem 1rem;
+  border-radius: 50px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: .72rem; font-weight: 600;
+  letter-spacing: .04em;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .4s ease;
+  z-index: 200;
+  white-space: nowrap;
+}
+#cgm-alert.show { opacity: 1; }
+#cgm-alert.hypo {
+  background: rgba(239,68,68,.15);
+  border: 1px solid rgba(239,68,68,.5);
+  color: #EF4444;
+}
+#cgm-alert.hyper {
+  background: rgba(234,179,8,.12);
+  border: 1px solid rgba(234,179,8,.45);
+  color: #EAB308;
+}
+#cgm-alert .alert-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: currentColor;
+  animation: blink 1s step-end infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+/* ensure slide content stays above curve */
+.slide > * { position: relative; z-index: 2; }
+
+</style>
+</head>
+<body>
+
+
+<!-- GLOBAL GLYCEMIC CURVE - fixed behind all slides -->
+<div id="gcurve-wrap">
+  <svg viewBox="0 0 1400 200" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <!-- hyper zone top -->
+    <rect x="0" y="0" width="1400" height="28" fill="rgba(234,179,8,0.04)"/>
+    <line x1="0" y1="28" x2="1400" y2="28" stroke="rgba(234,179,8,0.2)" stroke-width="1" stroke-dasharray="6,10"/>
+
+    <!-- target zone (70–180mg/dL) green tint -->
+    <rect x="0" y="28" width="1400" height="116" fill="rgba(34,197,94,0.03)"/>
+
+    <!-- hypo zone bottom -->
+    <rect x="0" y="144" width="1400" height="56" fill="rgba(239,68,68,0.05)"/>
+    <line x1="0" y1="144" x2="1400" y2="144" stroke="rgba(239,68,68,0.25)" stroke-width="1" stroke-dasharray="4,8"/>
+
+    <!-- THE CURVE
+         Y scale: 0=260mg, 200=40mg → (val-40)/220*200
+         Points:
+           stable 110 → y=63
+           meal spike to 195 → y=29
+           descent back to 105 → y=66
+           overcorrection hypo dip to 58 → y=164
+           recovery to 100 → y=73
+           stable 95 → y=77
+    -->
+    <path id="gcurve-path"
+      d="M0,63
+         C60,63 100,62 160,60
+         C220,57 260,50 310,42
+         C350,35 380,29 420,27
+         C455,25 480,27 510,33
+         C550,42 580,55 620,66
+         C660,77 690,85 730,92
+         C760,97 780,102 810,112
+         C840,122 855,138 870,155
+         C882,168 890,175 902,178
+         C916,181 926,178 940,170
+         C958,159 970,142 990,118
+         C1010,96 1030,82 1070,74
+         C1110,67 1160,65 1220,64
+         C1300,63 1360,63 1400,63"
+      fill="none"
+      stroke="rgba(0,180,166,0.4)"
+      stroke-width="2"
+      stroke-linecap="round"
+    />
+
+    <!-- animated dot tracking the curve -->
+    <circle id="gcurve-dot" cx="0" cy="63" r="4" fill="#00B4A6" opacity="0.9">
+      <animate attributeName="opacity" values="1;0.4;1" dur="2s" repeatCount="indefinite"/>
+    </circle>
+  </svg>
+</div>
+
+<!-- CGM alert badge -->
+<div id="cgm-alert">
+  <div class="alert-dot"></div>
+  <span id="cgm-alert-text"></span>
+</div>
+
+<div id="bar"></div>
+<button id="fs" onclick="toggleFS()">⛶</button>
+
+<div id="deck">
+
+  <!-- 1 · TITLE -->
+  <div class="slide" id="s1">
+    <div class="glow"></div>
+    <div class="eyebrow">AI v praxi · KISK FF MUNI · 2026</div>
+    <div class="h1 logo"><span style="color:var(--teal)">Dia</span><span style="color:var(--white)">Buddy</span></div>
+    <div class="body" style="max-width:46ch; margin-top:.8vh">AI parťák pro lidi s diabetem 1.&nbsp;typu</div>
+    <div class="mono tag">Pomůže, když ty nemůžeš.</div>
+    <span class="badge mono">fotíš → vidíš složky → znáš rozmezí → rozhoduješ ty</span>
+  </div>
+
+  <!-- 2 · ELEVATOR PITCH -->
+  <div class="slide" id="s_pitch">
+    <div class="eyebrow">O čem to je</div>
+    <div class="h2" style="max-width:22ch; margin-bottom:3vh">Lidé s T1D se každý den rozhodují, co a kolik sní.</div>
+    <div class="pitch-blocks">
+      <div class="pitch-and">ALE</div>
+      <div class="pitch-text">management diabetu zabírá 70–80 % mentální kapacity denně, u neznámých jídel je odhad loterie a dostupné nástroje buď nefungují diskrétně, nebo jsou černé skříňky bez vysvětlení.</div>
+      <div class="pitch-and">PROTO</div>
+      <div class="pitch-text pitch-therefore">vznikl DiaBuddy — parťák který vyfotí jídlo, odhadne rozmezí sacharidů s rozpadem složek a učí se z tvé historie, aby tě příště varoval před jídlem které ti naposledy způsobilo hypo.</div>
+    </div>
+  </div>
+
+  <!-- 2 · DATA -->
+  <div class="slide" id="s2">
+    <div class="eyebrow">Proč appky nefungují</div>
+    <div class="h2">Nástroje existují.<br>Nikdo o nich neví.</div>
+    <div class="gap-row">
+      <div class="gap-block">
+        <div class="gap-num" style="color:var(--cgm-green)">97,5 %</div>
+        <div class="gap-lbl">považuje mHealth appky<br>za užitečné</div>
+      </div>
+      <div class="gap-vs">vs.</div>
+      <div class="gap-block">
+        <div class="gap-num" style="color:var(--cgm-red)">13,6 %</div>
+        <div class="gap-lbl">je reálně používá pro<br>management nemoci</div>
+      </div>
+    </div>
+    <div class="gap-why">Proč neuživatelé nepoužívají:</div>
+    <div class="gap-reason-row">
+      <div class="gap-reason">
+        <div class="gap-r-pct" style="color:var(--cgm-yellow)">70,2 %</div>
+        <div class="gap-r-lbl">neví o jejich existenci</div>
+      </div>
+      <div class="gap-reason">
+        <div class="gap-r-pct" style="color:var(--dim)">22,4 %</div>
+        <div class="gap-r-lbl">problémy s instalací</div>
+      </div>
+      <div class="gap-reason">
+        <div class="gap-r-pct" style="color:var(--dim)">22,0 %</div>
+        <div class="gap-r-lbl">preferují lékaře</div>
+      </div>
+      <div class="gap-reason">
+        <div class="gap-r-pct" style="color:var(--dim)">9,0 %</div>
+        <div class="gap-r-lbl">poplatky za appky</div>
+      </div>
+    </div>
+    <div class="gap-source">Supramaniam et al. (2024) · BMC Public Health · n = 295</div>
+  </div>
+
+  <!-- 3 · HLASY -->
+  <div class="slide" id="s3">
+    <div class="eyebrow">Co říkají uživatelé</div>
+    <div class="h2">4 persony, 4 různé pohledy.</div>
+    <div class="voices">
+      <div class="voice">
+        <div class="v-quote">"Nikdy bych tomu nevěřil na 100 %. Ale je to dobrý oponent."</div>
+        <div class="v-who">Muž · 15 let T1D · CGM uživatel</div>
+      </div>
+      <div class="voice">
+        <div class="v-quote">"Ráno, když chystám syna do školky, snídám nastojato – prostě bych vyfotila a šla dál."</div>
+        <div class="v-who">Markéta · 34 let · matka, účetní</div>
+      </div>
+      <div class="voice">
+        <div class="v-quote">"Ideální by bylo rozmezí – třeba 40 až 60 gramů – a já bych se rozhodl pro střed."</div>
+        <div class="v-who">Marek · 41 let · otec dítěte s T1D, datový analytik</div>
+      </div>
+      <div class="voice">
+        <div class="v-quote">"Focení jídla vypadá jako normální věc – nikdo nepozná, že tam řeším výpočty."</div>
+        <div class="v-who">Katka · 19 let · studentka, 7 měsíců po diagnóze</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4 · ŘEŠENÍ -->
+  <div class="slide" id="s4">
+    <div class="eyebrow">Řešení</div>
+    <div class="h2">Fotka → odhad → tvoje rozhodnutí.</div>
+    <div class="flow">
+      <div class="step"><div class="step-icon">📷</div><div class="step-label teal">Fotka</div></div>
+      <div class="arr">›</div>
+      <div class="step"><div class="step-icon">🔍</div><div class="step-label mint">Složky</div></div>
+      <div class="arr">›</div>
+      <div class="step"><div class="step-icon">📊</div><div class="step-label amber">Rozmezí</div></div>
+      <div class="arr">›</div>
+      <div class="step"><div class="step-icon">⚔️</div><div class="step-label coral">Duel</div></div>
+      <div class="arr">›</div>
+      <div class="step"><div class="step-icon">⚠️</div><div class="step-label" style="color:var(--cgm-red)">Hypo-paměť</div></div>
+      <div class="arr">›</div>
+      <div class="step"><div class="step-icon">🔄</div><div class="step-label teal">Feedback</div></div>
+    </div>
+    <div class="principles">
+      <div class="prin">
+        <div class="prin-title">Rozmezí, ne číslo</div>
+        <div class="prin-body">„45–60 g" je upřímnější než „52 g". Snižuje tlak na přesnost a dává prostor vlastnímu úsudku.</div>
+      </div>
+      <div class="prin">
+        <div class="prin-title">Transparentní rozpad</div>
+        <div class="prin-body">Rýže ~30g, omáčka ~12g, zelenina ~8g. Uživatel vidí z čeho se počítá – žádná černá skříňka.</div>
+      </div>
+      <div class="prin">
+        <div class="prin-title">Hypo-paměť</div>
+        <div class="prin-body">„Po tomhle jídle jsi měl hypo 2×." Emergentní personalizace bez formulářů – app se učí z historie.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5 · PROTOTYP -->
+  <div class="slide" id="s5">
+    <div class="eyebrow">Prototyp</div>
+    <div class="h2">Single-page app, 30 sekund flow.</div>
+    <div class="two">
+      <div class="panel">
+        <div class="panel-head">Jak to vzniklo</div>
+        <div class="row"><div class="row-icon">👁️</div><div><div class="row-name">Gemini Vision API</div><div class="row-desc">rozpoznává složky jídla na fotce</div></div></div>
+        <div class="row"><div class="row-icon">🧠</div><div><div class="row-name">Specializovaný prompt</div><div class="row-desc">ví že vláknina se odečítá, restaurační porce jsou větší, tučná jídla mají zpožděný nástup</div></div></div>
+        <div class="row"><div class="row-icon">💾</div><div><div class="row-name">Hypo-paměť v localStorage</div><div class="row-desc">učí se z každého jídla, žádný server</div></div></div>
+        <div class="row"><div class="row-icon">🚀</div><div><div class="row-name">Google AI Studio</div><div class="row-desc">nasazeno – funguje teď, bez instalace</div></div></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">Co app dělá</div>
+        <div class="row"><div class="row-icon">📸</div><div><div class="row-name">Analyzuje fotku přes Gemini</div></div></div>
+        <div class="row"><div class="row-icon">📊</div><div><div class="row-name">Vrátí rozmezí sacharidů</div><div class="row-desc">ne jen jedno číslo</div></div></div>
+        <div class="row"><div class="row-icon">🔬</div><div><div class="row-name">Rozpad složek</div><div class="row-desc">rýže / omáčka / zelenina…</div></div></div>
+        <div class="row"><div class="row-icon">⚔️</div><div><div class="row-name">Duel odhadů</div><div class="row-desc">tvůj odhad vs. AI</div></div></div>
+        <div class="row"><div class="row-icon">💾</div><div><div class="row-name">Hypo-paměť</div><div class="row-desc">z předchozích jídel</div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6 · TESTOVÁNÍ -->
+  <div class="slide" id="s6">
+    <div class="eyebrow">Testování &amp; iterace</div>
+    <div class="h2">2 testeři, 3 změny.</div>
+    <div class="testers">
+      <div class="tester">
+        <div class="t-name" style="color:var(--cgm-green)">✅ &nbsp;Autor (T1D)</div>
+        <div class="t-body">Gemini překvapivě přesný i u složitých jídel. Flow ~30 s – použitelné v praxi.</div>
+      </div>
+      <div class="divider"></div>
+      <div class="tester">
+        <div class="t-name" style="color:var(--cgm-yellow)">⚠️ &nbsp;Bratr (bez T1D)</div>
+        <div class="t-body">Rozhraní funguje. Ale „52 g sacharidů" pro něj nedávalo smysl – hodnota stojí na kontextu T1D.</div>
+      </div>
+    </div>
+    <div class="insight">DiaBuddy řeší problém specifické minority – bez aktivního úsilí k ní nemáte přístup.</div>
+    <div class="iters">
+      <div class="iter">
+        <div class="i-title">Makroživiny</div>
+        <div class="i-body">Bílkoviny a tuky – nepřímo ovlivňují glykémii</div>
+      </div>
+      <div class="iter">
+        <div class="i-title">Zpožděný nástup</div>
+        <div class="i-body">Tučné jídlo = varování na pozdější nástup glykémie</div>
+      </div>
+      <div class="iter">
+        <div class="i-title">Zjednodušení UI</div>
+        <div class="i-body">Rozmezí sacharidů musí být první věc co uživatel vidí</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7 · CO JINAK -->
+  <div class="slide" id="s7">
+    <div class="eyebrow">Zpětný pohled</div>
+    <div class="h2">Co bych udělal jinak?</div>
+    <div class="two">
+      <div class="col">
+        <div class="li"><span class="arr">→</span> Víc reálných testerů – aktivní kontakt se spolky diabetiků</div>
+        <div class="li"><span class="arr">→</span> Dříve řešit zabezpečení API klíče – v HTML není bezpečné pro veřejné nasazení</div>
+        <div class="li"><span class="arr">→</span> Víc experimentovat mimo komfortní zónu</div>
+        <div class="li"><span class="arr">→</span> Databáze potravin pro lepší přesnost</div>
+      </div>
+      <div class="col">
+        <div class="col-head teal">Další kroky</div>
+        <div class="li"><span class="arr">→</span> Bezpečné řešení API klíče pro reálné nasazení</div>
+        <div class="li"><span class="arr">→</span> Integrace databáze potravin (Open Food Facts)</div>
+        <div class="li"><span class="arr">→</span> CGM propojení – odhad vs. reálná glykémie</div>
+        <div class="li"><span class="arr">→</span> Více uživatelů = lepší hypo-paměť</div>
+      </div>
+    </div>
+    <div class="quote"><em>„AI radí. Rozhoduje vždy člověk."</em> &nbsp;—&nbsp; principiální hranice DiaBuddy</div>
+  </div>
+
+  <!-- 8 · CLOSING -->
+  <div class="slide" id="s8">
+    <div class="glow"></div>
+    <div class="h1 logo"><span style="color:var(--teal)">Dia</span><span style="color:var(--white)">Buddy</span></div>
+    <div class="h2 line1">Pomůže,</div>
+    <div class="h2 line2">když ty nemůžeš.</div>
+    <div class="body flow">Fotíš → vidíš složky → znáš rozmezí → rozhoduješ ty.</div>
+    <span class="badge mono">AI v praxi · KISK FF MUNI · 2026</span>
+  </div>
+
+</div>
+
+<!-- NAV -->
+<div id="nav">
+  <button id="bp" onclick="go(-1)">‹</button>
+  <div class="dots" id="dots"></div>
+  <span id="ctr"></span>
+  <button id="bn" onclick="go(1)">›</button>
+</div>
+
+<script>
+const slides = [...document.querySelectorAll('.slide')];
+const N = slides.length;
+let cur = 0;
+
+/* ── GLYCEMIC CURVE ANIMATION ── */
+// 9 slides → 9 positions along the curve (0..1)
+// Map each slide to a meaningful point on the curve:
+// s1(title)=stable, pitch=meal starts, s2(data)=spike, s3(voices)=peak,
+// s4(solution)=descent, s5(prototype)=descent cont, s6(testing)=hypo dip,
+// s7(co jinak)=recovery, s8(closing)=stable again
+const slidePositions = [0.04, 0.12, 0.17, 0.26, 0.46, 0.56, 0.64, 0.84, 0.96];
+
+// Precomputed curve points matching the SVG path (sampled at intervals)
+// Each entry: [cx, cy] in viewBox coords (1400x200)
+// Generated to match the SVG path keypoints
+const curvePoints = [
+  [0,   63],  [80,  62],  [160, 60],  [220, 57],  [280, 50],
+  [320, 44],  [360, 37],  [400, 29],  [420, 27],  [450, 27],
+  [480, 28],  [510, 33],  [540, 40],  [580, 55],  [620, 66],
+  [660, 77],  [700, 88],  [740, 96],  [780,102],  [810,112],
+  [840,122],  [860,138],  [875,153],  [890,170],  [902,178],
+  [916,181],  [928,177],  [942,168],  [958,156],  [975,140],
+  [995,116],  [1015,94],  [1040,81],  [1070,74],  [1110,68],
+  [1160,65],  [1220,64],  [1300,63],  [1400,63]
+];
+
+function getCurvePoint(t) {
+  // t = 0..1, returns interpolated [x, y]
+  const idx = t * (curvePoints.length - 1);
+  const i = Math.floor(idx);
+  const f = idx - i;
+  const a = curvePoints[Math.min(i, curvePoints.length-1)];
+  const b = curvePoints[Math.min(i+1, curvePoints.length-1)];
+  return [a[0] + (b[0]-a[0])*f, a[1] + (b[1]-a[1])*f];
+}
+
+// Y thresholds in viewBox (200px = ~40mg/dL, 0 = 260mg/dL)
+// hypo line at y=144 (= 70mg/dL), hyper line at y=28 (= 180mg/dL)
+const HYPO_Y  = 160;
+const HYPER_Y = 30;
+
+let alertTimer = null;
+function updateCurveForSlide(slideIdx) {
+  const t = slidePositions[slideIdx] || 0.05;
+  const [cx, cy] = getCurvePoint(t);
+  const dot = document.getElementById('gcurve-dot');
+  const alert = document.getElementById('cgm-alert');
+  const alertText = document.getElementById('cgm-alert-text');
+
+  if (!dot) return;
+
+  // Animate dot to new position
+  dot.style.transition = 'cx .6s ease, cy .6s ease';
+  dot.setAttribute('cx', cx);
+  dot.setAttribute('cy', cy);
+
+  // Determine zone and show alert
+  if (alertTimer) clearTimeout(alertTimer);
+  alert.classList.remove('show', 'hypo', 'hyper');
+
+  if (cy <= HYPER_Y) {
+    // Hyper zone – high glucose
+    requestAnimationFrame(() => {
+      alert.classList.add('show', 'hyper');
+      alertText.textContent = '↑↑  195 mg/dL  ·  VYSOKÁ GLYKÉMIE';
+    });
+    alertTimer = setTimeout(() => alert.classList.remove('show'), 4500);
+  } else if (cy >= HYPO_Y) {
+    // Hypo zone – low glucose
+    requestAnimationFrame(() => {
+      alert.classList.add('show', 'hypo');
+      alertText.textContent = '⚠  56 mg/dL  ·  NÍZKÁ GLYKÉMIE  ·  ↓↓';
+    });
+    alertTimer = setTimeout(() => alert.classList.remove('show'), 4500);
+  }
+}
+
+// dots
+const dotsEl = document.getElementById('dots');
+for (let i = 0; i < N; i++) {
+  const d = document.createElement('div');
+  d.className = 'dot' + (i===0?' on':'');
+  d.onclick = () => goTo(i);
+  dotsEl.appendChild(d);
+}
+
+function goTo(n) {
+  if (n === cur) return;
+  slides[cur].classList.remove('active');
+  slides[cur].classList.add('exit');
+  const prev = cur; cur = n;
+  slides[cur].classList.add('active');
+  setTimeout(() => slides[prev].classList.remove('exit'), 320);
+  sync();
+  updateCurveForSlide(cur);
+}
+function go(d) { const n = cur+d; if (n>=0 && n<N) goTo(n); }
+
+function sync() {
+  document.getElementById('ctr').textContent = (cur+1)+' / '+N;
+  document.getElementById('bp').disabled = cur===0;
+  document.getElementById('bn').disabled = cur===N-1;
+  document.querySelectorAll('.dot').forEach((d,i) => d.classList.toggle('on', i===cur));
+  document.getElementById('bar').style.width = (cur/(N-1)*100)+'%';
+}
+
+slides[0].classList.add('active');
+sync();
+updateCurveForSlide(0);
+
+document.addEventListener('keydown', e => {
+  if (e.key==='ArrowRight'||e.key===' ') { e.preventDefault(); go(1); }
+  if (e.key==='ArrowLeft') { e.preventDefault(); go(-1); }
+  if (e.key==='f'||e.key==='F') toggleFS();
+  if (e.key==='Home') goTo(0);
+  if (e.key==='End') goTo(N-1);
+});
+
+let tx=0;
+document.addEventListener('touchstart', e => tx=e.touches[0].clientX, {passive:true});
+document.addEventListener('touchend', e => { const d=tx-e.changedTouches[0].clientX; if(Math.abs(d)>50) go(d>0?1:-1); });
+
+function toggleFS() {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{});
+  else document.exitFullscreen();
+}
+</script>
+</body>
+</html>
